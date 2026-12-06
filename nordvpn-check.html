@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NordVPN check</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family: system-ui, sans-serif; background:#1e1e1e; color:#eee;
+         display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
+  .card { background:#2b2b2b; border-radius:14px; padding:32px 40px; text-align:center;
+          min-width:320px; box-shadow:0 4px 20px rgba(0,0,0,.4); }
+  .dot { width:90px; height:90px; border-radius:50%; margin:0 auto 18px; background:#666; }
+  .on  { background:#2ecc71; box-shadow:0 0 25px #2ecc71; }
+  .off { background:#e74c3c; box-shadow:0 0 25px #e74c3c; }
+  h1 { margin:0 0 16px; font-size:1.6em; }
+  table { margin:0 auto 18px; border-collapse:collapse; text-align:left; }
+  td { padding:3px 10px; } td:first-child { color:#aaa; }
+  button { background:#e67e22; color:#fff; border:0; border-radius:8px;
+           padding:10px 22px; font-size:1em; cursor:pointer; }
+  small { display:block; margin-top:14px; color:#888; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="dot" class="dot"></div>
+  <h1 id="status">Checking…</h1>
+  <table>
+    <tr><td>IP address</td><td id="ip">–</td></tr>
+    <tr><td>Provider</td><td id="isp">–</td></tr>
+    <tr><td>Location</td><td id="loc">–</td></tr>
+  </table>
+  <button onclick="check()">Check again</button>
+  <small id="note"></small>
+</div>
+
+<script>
+// Words that identify your own (home) internet provider.
+// If the provider contains one of these, you are NOT on the VPN.
+// After moving, add your new provider here (e.g. "Telia", "Bahnhof").
+const HOME_ISP = ["Odido", "T-Mobile"];
+
+async function getInfo() {
+  // Service 1: ipwho.is
+  try {
+    const r = await fetch("https://ipwho.is/", { cache: "no-store" });
+    const d = await r.json();
+    if (d.success) {
+      return { ip: d.ip,
+               isp: (d.connection && (d.connection.isp || d.connection.org)) || "?",
+               loc: [d.city, d.country].filter(Boolean).join(", ") };
+    }
+  } catch (e) {}
+  // Service 2 (fallback): ipapi.co
+  const r = await fetch("https://ipapi.co/json/", { cache: "no-store" });
+  const d = await r.json();
+  return { ip: d.ip, isp: d.org || "?",
+           loc: [d.city, d.country_name].filter(Boolean).join(", ") };
+}
+
+async function check() {
+  const $ = id => document.getElementById(id);
+  $("dot").className = "dot";
+  $("status").textContent = "Checking…";
+  $("note").textContent = "";
+  try {
+    const info = await getInfo();
+    $("ip").textContent  = info.ip;
+    $("isp").textContent = info.isp;
+    $("loc").textContent = info.loc || "?";
+    const home = HOME_ISP.some(w => info.isp.toLowerCase().includes(w.toLowerCase()));
+    if (home) {
+      $("dot").className = "dot off";
+      $("status").textContent = "NOT connected to NordVPN";
+    } else {
+      $("dot").className = "dot on";
+      $("status").textContent = "Connected to NordVPN";
+    }
+    $("note").textContent = "Checked at " + new Date().toLocaleTimeString();
+  } catch (e) {
+    $("status").textContent = "Check failed";
+    $("note").textContent = "Could not reach the IP lookup service (no internet, or blocked by Pi-hole?).";
+  }
+}
+
+check();
+</script>
+</body>
+</html>
