@@ -37,10 +37,14 @@
 
 <script>
 // Only used by the fallback services: words that identify your own (home) provider.
-// A fallback can only say "NOT connected" (when it sees one of these); it can never
-// say "Connected" — only NordVPN's own answer can. Anything else shows amber "Can't confirm".
+// Any provider in neither list shows amber "Can't confirm" — never a guessed green.
 // After moving, add your new provider here (e.g. "Telia", "Bahnhof").
 const HOME_ISP = ["Odido", "T-Mobile"];
+
+// Companies whose servers NordVPN rents or owns (Packethub and Tefincom are Nord's own).
+// Seeing one of these means your traffic leaves through a NordVPN server.
+// If the page shows amber while you ARE on NordVPN, add the provider it shows here.
+const NORD_ISP = ["NordVPN", "Packethub", "Tefincom", "Datacamp", "M247", "CDN77"];
 
 const nocache = () => "?t=" + Date.now();
 
@@ -75,9 +79,8 @@ async function getInfo() {
     try {
       const info = await svc();
       if (typeof info.protected !== "boolean") {
-        // Home provider seen -> certainly not on the VPN. Anything else -> unknown (null).
-        const home = HOME_ISP.some(w => info.isp.toLowerCase().includes(w.toLowerCase()));
-        info.protected = home ? false : null;
+        const has = list => list.some(w => info.isp.toLowerCase().includes(w.toLowerCase()));
+        info.protected = has(NORD_ISP) ? true : has(HOME_ISP) ? false : null;
       }
       return info;
     } catch (e) { /* try the next service */ }
@@ -109,7 +112,8 @@ async function check() {
     } else {
       $("dot").className = "dot unknown";
       $("status").textContent = "Can't confirm VPN";
-      $("note").textContent = t + " — NordVPN's own check did not answer, so this can't be confirmed. Try again shortly.";
+      $("note").textContent = t + " — provider not recognised as NordVPN or as your home provider. "
+        + "If you are on NordVPN, add this provider to NORD_ISP in the page.";
     }
   } catch (e) {
     $("status").textContent = "Check failed";
