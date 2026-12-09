@@ -12,6 +12,7 @@
   .dot { width:90px; height:90px; border-radius:50%; margin:0 auto 18px; background:#666; }
   .on  { background:#2ecc71; box-shadow:0 0 25px #2ecc71; }
   .off { background:#e74c3c; box-shadow:0 0 25px #e74c3c; }
+  .unknown { background:#f39c12; box-shadow:0 0 25px #f39c12; }
   h1 { margin:0 0 16px; font-size:1.6em; }
   table { margin:0 auto 18px; border-collapse:collapse; text-align:left; }
   td { padding:3px 10px; } td:first-child { color:#aaa; }
@@ -36,6 +37,8 @@
 
 <script>
 // Only used by the fallback services: words that identify your own (home) provider.
+// A fallback can only say "NOT connected" (when it sees one of these); it can never
+// say "Connected" — only NordVPN's own answer can. Anything else shows amber "Can't confirm".
 // After moving, add your new provider here (e.g. "Telia", "Bahnhof").
 const HOME_ISP = ["Odido", "T-Mobile"];
 
@@ -52,7 +55,7 @@ async function nordvpn() {
            protected: d.protected, src: "NordVPN" };
 }
 
-// 2) Fallbacks: guess from the provider name.
+// 2) Fallbacks: only used when NordVPN's service does not answer.
 async function ipwho() {
   const r = await fetch("https://ipwho.is/" + nocache(), { cache: "no-store" });
   const d = await r.json();
@@ -72,7 +75,9 @@ async function getInfo() {
     try {
       const info = await svc();
       if (typeof info.protected !== "boolean") {
-        info.protected = !HOME_ISP.some(w => info.isp.toLowerCase().includes(w.toLowerCase()));
+        // Home provider seen -> certainly not on the VPN. Anything else -> unknown (null).
+        const home = HOME_ISP.some(w => info.isp.toLowerCase().includes(w.toLowerCase()));
+        info.protected = home ? false : null;
       }
       return info;
     } catch (e) { /* try the next service */ }
@@ -85,15 +90,27 @@ async function check() {
   $("dot").className = "dot";
   $("status").textContent = "Checking…";
   $("note").textContent = "";
+  for (const id of ["ip","isp","loc","src"]) $(id).textContent = "–";
   try {
     const info = await getInfo();
     $("ip").textContent  = info.ip;
     $("isp").textContent = info.isp;
     $("loc").textContent = info.loc || "?";
     $("src").textContent = info.src;
-    $("dot").className = info.protected ? "dot on" : "dot off";
-    $("status").textContent = info.protected ? "Connected to NordVPN" : "NOT connected to NordVPN";
-    $("note").textContent = "Checked at " + new Date().toLocaleTimeString();
+    const t = "Checked at " + new Date().toLocaleTimeString();
+    if (info.protected === true) {
+      $("dot").className = "dot on";
+      $("status").textContent = "Connected to NordVPN";
+      $("note").textContent = t;
+    } else if (info.protected === false) {
+      $("dot").className = "dot off";
+      $("status").textContent = "NOT connected to NordVPN";
+      $("note").textContent = t;
+    } else {
+      $("dot").className = "dot unknown";
+      $("status").textContent = "Can't confirm VPN";
+      $("note").textContent = t + " — NordVPN's own check did not answer, so this can't be confirmed. Try again shortly.";
+    }
   } catch (e) {
     $("status").textContent = "Check failed";
     $("note").textContent = "Could not reach any IP lookup service (no internet, or blocked by Pi-hole?).";
